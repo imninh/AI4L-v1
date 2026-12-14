@@ -19,8 +19,13 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install -r requirements.txt
 
-# 2) Trọng số mô hình (~11 GB, ít đổi) — chép sẵn để không cần Internet
-COPY models/ /app/models/
+# 2) Trọng số mô hình (~12,7 GB, ít đổi) — chép sẵn để không cần Internet.
+#    Tách nhiều lớp (mỗi lớp <= 5 GB) để đẩy/kéo image ổn định, đứt mạng không phải làm lại từ đầu.
+COPY models/bge-m3/ /app/models/bge-m3/
+COPY models/bge-reranker-v2-m3/ /app/models/bge-reranker-v2-m3/
+COPY models/Qwen3-VL-4B-Instruct/*.json models/Qwen3-VL-4B-Instruct/merges.txt /app/models/Qwen3-VL-4B-Instruct/
+COPY models/Qwen3-VL-4B-Instruct/model-00002-of-00002.safetensors /app/models/Qwen3-VL-4B-Instruct/
+COPY models/Qwen3-VL-4B-Instruct/model-00001-of-00002.safetensors /app/models/Qwen3-VL-4B-Instruct/
 
 # 3) Dữ liệu tri thức + chỉ mục vector đã dựng sẵn
 COPY data/chunks.jsonl /app/data/chunks.jsonl
