@@ -118,7 +118,7 @@ def split_questions(text):
 
 @app.post("/api/solve")
 def solve(text: str = Form(""), type: str = Form("auto"), opts: str = Form(""),
-          image: UploadFile | None = File(None)):
+          image: UploadFile | None = File(None), excluded: str = Form("")):
     if STATE["status"] != "ok":
         return JSONResponse({"error": f"Hệ thống đang {STATE['status']}…"}, status_code=503)
     ans = STATE["answerer"]
@@ -152,6 +152,14 @@ def solve(text: str = Form(""), type: str = Form("auto"), opts: str = Form(""),
         # chip dạng câu chỉ áp dụng khi có đúng 1 câu (nhiều câu -> mỗi câu theo nhãn riêng của nó)
         if len(qs) == 1 and type in ("single", "multi", "tf"):
             qs[0]["type"], qs[0]["labeled"] = type, True
+        # LOẠI PHƯƠNG ÁN (thi đối kháng: đội bạn đã trả lời sai): bỏ các phương án đó rồi chấm lại trên phần còn lại.
+        # Chỉ khi có đúng 1 câu và còn >= 1 phương án; không gửi 'excluded' thì đường trả lời giữ nguyên như cũ.
+        ex = {x.strip().upper() for x in excluded.split(",") if x.strip()}
+        if ex and len(qs) == 1:
+            left = {k: v for k, v in qs[0]["options"].items() if k.upper() not in ex}
+            if left:
+                qs[0]["options"] = left
+                timings["excluded"] = sorted(ex)
         import json as _json
         opts_d = _json.loads(opts) if opts else None
         items = [solve_one(ans, q, opts_d, t0, timings, text, image=img_for_answer) for q in qs]

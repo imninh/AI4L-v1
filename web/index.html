@@ -94,6 +94,9 @@ kbd { font-family:var(--font-head); font-size:11px; font-weight:700; background:
 .opt .t { font-size:14px; }
 .opt .p { font-variant-numeric:tabular-nums; font-weight:700; font-size:13px; text-align:right; }
 .opt .bar { grid-column:2 / 4; height:5px; border-radius:4px; background:rgba(27,58,49,.08); overflow:hidden; margin-top:-4px; }
+.opt { cursor:pointer; position:relative; } .opt:hover { outline:2px dashed rgba(27,58,49,.18); }
+.opt.out { opacity:.42; background:transparent; } .opt.out .t { text-decoration:line-through; } .opt.out .k { background:var(--coral); color:#fff; }
+.excl-note { font-size:13px; margin:8px 0 0; color:#b1442c; }
 .opt .bar i { display:block; height:100%; background:var(--ink); border-radius:4px; }
 .sec-title { font-family:var(--font-head); font-weight:700; font-size:15px; margin:22px 0 10px; display:flex; align-items:center; gap:10px; }
 .ev { background:var(--bg); border-radius:var(--r-md); padding:14px 16px; margin-bottom:10px; font-size:13.5px; color:var(--ink-soft); }
@@ -275,6 +278,7 @@ function appKey() {
     startTimer();
     var fd = new FormData(); fd.append('type', qtype);
     if (image) fd.append('image', image); else fd.append('text', q.value);
+    lastReq = { type: qtype, image: image || null, text: image ? '' : q.value };
     go.disabled = true; go.classList.add('busy');
     out.innerHTML = '<div class="empty"><div class="big">…</div><p>' + (image ? 'Đang đọc ảnh và tìm trong giáo trình…' : 'Đang tìm trong giáo trình và suy luận…') + '</p></div>';
     // Mạng/tunnel chập chờn: Cloudflare trả về trang lỗi HTML (502/530/524) thay vì JSON -> tự gửi lại tối đa 2 lần.
@@ -315,6 +319,7 @@ function appKey() {
       out.innerHTML = h;
     }
     out.querySelectorAll('.ev').forEach(function (e) { e.addEventListener('click', function () { e.classList.toggle('open'); }); });
+    if (items.length === 1) bindExclude(items[0], d._excluded || {});
     var am = document.getElementById('as-multi');
     if (am) am.addEventListener('click', function () { document.querySelector('.chip[data-type="multi"]').click(); solve(); });
   }
@@ -329,9 +334,9 @@ function appKey() {
       (conf != null ? '<span class="badge' + (conf < 0.6 ? ' lo' : '') + '">tự tin ' + Math.round(conf * 100) + '%</span>' : '') + '</div></div>';
     h += '<div class="opts">' + Object.keys(opts).map(function (k) {
       var p = probs[k]; var pct = p == null ? '' : Math.round(p * 100) + '%';
-      return '<div class="opt' + (on[k] ? ' on' : '') + '"><span class="k">' + k + '</span><span class="t">' + esc(opts[k]) + '</span><span class="p">' + pct + '</span>' +
+      return '<div class="opt' + (on[k] ? ' on' : '') + '" data-k="' + k + '" title="Bấm để LOẠI phương án này (vd đội bạn đã trả lời sai)"><span class="k">' + k + '</span><span class="t">' + esc(opts[k]) + '</span><span class="p">' + pct + '</span>' +
         (p == null ? '' : '<div class="bar"><i style="width:' + (p * 100).toFixed(0) + '%"></i></div>') + '</div>';
-    }).join('') + '</div>';
+    }).join('') + '</div><p class="excl-note" hidden></p>';
     if (d.multi_hint) h += '<div class="warn-box"><b>Có thể là câu NHIỀU đáp án: ' + d.multi_hint.join(', ') +
       '</b><br>Câu hỏi không ghi dạng câu nên hệ thống mặc định "Chọn 1".' + (many ? '' : ' Nếu đề là chọn nhiều, bấm ' +
       '<button class="btn-ghost" id="as-multi" type="button">Chạy lại: Chọn nhiều</button>') + '</div>';
@@ -352,6 +357,50 @@ function appKey() {
     if (d.reasoning) h += '<details class="more"><summary>Xem lời giải của mô hình</summary><pre>' + esc(d.reasoning) + '</pre></details>';
     if (!many) h += '<details class="more"><summary>Câu hỏi hệ thống đã đọc</summary><pre>' + esc(d.question_text) + '</pre></details>';
     return h;
+  }
+  // ── LOẠI PHƯƠNG ÁN (thi đối kháng: đội bạn trả lời sai -> bấm loại, xem ngay đáp án tốt nhất còn lại).
+  // Chỉ dùng xác suất server đã trả về: không gọi lại mô hình, không đổi kết quả gốc.
+  var lastReq = null, reaskTimer = null, reaskSeq = 0;
+  function bindExclude(d, ex0) {
+    var out_ = {}, probs = d.probs || {}, opts = d.question.options, keys = Object.keys(opts).sort(), orig = d.answer.slice();
+    Object.keys(ex0).forEach(function (k) { out_[k] = 1; });
+    var multi = d.question.type === 'multi';
+    out.querySelectorAll('.opt[data-k]').forEach(function (el) {
+      if (out_[el.dataset.k]) el.classList.add('out');
+      el.addEventListener('click', function () {
+        var k = el.dataset.k; if (out_[k]) delete out_[k]; else out_[k] = 1;
+        var left = keys.filter(function (x) { return !out_[x]; }), pick, note = '';
+        if (!left.length) { pick = []; note = 'Đã loại hết phương án.'; }
+        else if (multi) { pick = orig.filter(function (x) { return !out_[x]; }); }
+        else { pick = [left.reduce(function (a, b) { return (probs[b] || 0) > (probs[a] || 0) ? b : a; })]; }
+        out.querySelectorAll('.opt[data-k]').forEach(function (o) {
+          var kk = o.dataset.k; o.classList.toggle('out', !!out_[kk]); o.classList.toggle('on', pick.indexOf(kk) >= 0);
+        });
+        var L = out.querySelector('.letters'); if (L) L.innerHTML = pick.map(function (l) { return '<div class="letter">' + l + '</div>'; }).join('') || '<div class="letter">–</div>';
+        var T = out.querySelector('.answer-text'); if (T) T.textContent = pick.map(function (l) { return opts[l]; }).join(' · ');
+        var exl = Object.keys(out_).sort();
+        var N = out.querySelector('.excl-note');
+        if (N) { N.hidden = false; N.textContent = exl.length && left.length ? 'Đã loại ' + exl.join(', ') + ' → tạm chọn ' + pick.join(', ') + '. Đang cho mô hình chấm lại các phương án còn lại…' : note; }
+        clearTimeout(reaskTimer);
+        if (!exl.length || !left.length || !lastReq) return;
+        reaskTimer = setTimeout(function () { reask(exl, opts); }, 600);
+      });
+    });
+  }
+  // Hỏi lại server với các phương án còn lại (bỏ phương án đã loại), giữ phương án đã loại trên màn hình (gạch ngang).
+  function reask(exl, allOpts) {
+    var my = ++reaskSeq, fd = new FormData();
+    fd.append('type', lastReq.type); fd.append('excluded', exl.join(','));
+    if (lastReq.image) fd.append('image', lastReq.image); else fd.append('text', lastReq.text || q.value);
+    fetch('api/solve', { method: 'POST', body: fd, headers: { 'X-App-Key': appKey() } }).then(function (r) { return r.json(); }).then(function (d) {
+      if (my !== reaskSeq || d.error) return;   // đã bấm loại tiếp -> bỏ kết quả cũ
+      var it = d.items && d.items.length ? d.items[0] : d, ex = {};
+      exl.forEach(function (k) { ex[k] = 1; if (allOpts[k] != null) it.question.options[k] = allOpts[k]; });
+      var o = {}; Object.keys(it.question.options).sort().forEach(function (k) { o[k] = it.question.options[k]; }); it.question.options = o;
+      it._excluded = ex; d._excluded = ex; if (d.items) d.items = [it];
+      render(d);
+      var N = out.querySelector('.excl-note'); if (N) { N.hidden = false; N.textContent = 'Đã loại ' + exl.join(', ') + ' → mô hình chấm lại trên các phương án còn lại (' + d.timings.total + ' giây).'; }
+    }).catch(function () {});
   }
   function renderHistory() {
     $('#history-wrap').hidden = false;
