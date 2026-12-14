@@ -1,11 +1,11 @@
 # File gửi BTC. BTC chỉ chạy:  docker-compose up -d
-# Đổi <tendoi> thành tên tài khoản Docker Hub, và cổng bên trái thành cổng BTC cấp.
+# Đội Hibiscus_Conmobanggia. Giao diện + API: http://<máy BTC>:9016
 services:
   ai4i-rag:
-    image: <tendoi>/ai4i-rag:v2
+    image: imninh/ai4i-rag:v2
     container_name: ai4i-rag
     ports:
-      - "8000:8000"          # "<cổng BTC cấp>:8000"
+      - "9016:8000"          # cổng BTC cấp 9016 -> cổng 8000 trong container
     restart: unless-stopped
     shm_size: "2gb"
     deploy:
