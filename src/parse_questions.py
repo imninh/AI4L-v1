@@ -30,6 +30,10 @@ Q_RE = re.compile(Q_LABEL + r"\s*(?:\(([^)]*)\))?\s*(.*)$", re.I)
 # nhãn dạng câu đặt CHỖ KHÁC trong đề: "...? (Chọn nhiều đáp án)", "[Đúng/Sai]"
 TYPE_ANY = re.compile(r"[\(\[]\s*(chọn\s*(?:1|một|nhiều)[^)\]]*|đúng\s*/\s*sai)\s*[\)\]]", re.I)
 
+# không có nhãn nhưng cách hỏi chắc chắn là chọn nhiều: "những nhận định nào ... chính xác", "các phát biểu nào đúng"
+MULTI_PHRASE = re.compile(r"\b(?:những|các)\s+(?:nhận định|phát biểu|khẳng định|mệnh đề|ý kiến|đặc điểm|ưu điểm|nhược điểm)"
+                          r"\b[^?]{0,60}\bnào\b|chọn (?:tất cả|mọi) (?:các )?(?:phương án|đáp án)", re.I)
+
 TYPE_WORDS = {  # nhãn dạng câu kiểu bảng tính / tiếng Anh: "single_choice", "multiple_choice", "true_false"
     "single": "single", "multi": "multi", "multiple": "multi", "true_false": "tf", "truefalse": "tf",
     "true/false": "tf", "tf": "tf"}
@@ -103,6 +107,8 @@ def parse_text(lines):
                 cur["_plain"].append(line)
     for q in qs:
         plain = q.pop("_plain")
+        if not q["labeled"] and q["type"] == "single" and MULTI_PHRASE.search(q["question"]):
+            q["type"], q["type_guess"] = "multi", "những … nào"   # không nhãn nhưng hỏi kiểu chọn nhiều
         if not q["labeled"]:
             mt = TYPE_ANY.search(q["question"])
             if mt:

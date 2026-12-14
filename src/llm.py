@@ -38,6 +38,13 @@ OCR_PROMPT = (
 
 class LLM:
     def __init__(self, name=DEFAULT_MODEL, device="cuda"):
+        # Trên GPU không có nhân flash-attention (vd RTX 50xx với torch cu128), attention kiểu GQA của transformers
+        # rơi về nhân "math" dựng nguyên ma trận n x n: ~4,5 GB và ~4 s cho 3.900 token -> tràn VRAM 16 GB.
+        # Nhân bản K/V (không dùng GQA) để PyTorch chọn nhân memory-efficient: ~0,3 GB, nhanh ~4 lần.
+        if os.environ.get("ATTN_NO_GQA", "0") == "1":
+            import transformers.integrations.sdpa_attention as _sdpa
+            _sdpa.use_gqa_in_sdpa = lambda *a, **k: False
+            print("[llm] attention: tắt GQA trong SDPA -> dùng nhân memory-efficient", flush=True)
         self.name = name
         self.is_vlm = "-VL-" in name or name.endswith("-VL")
         # use_kernels=False: không cho transformers tự tải "hub kernels" từ Internet (vi phạm offline,
@@ -76,7 +83,7 @@ class LLM:
     def letter_probs(self, system, user, prefix, labels, image=None):
         """Xác suất chuẩn hoá cho từng nhãn, dựa trên token đầu tiên của nhãn. image: ảnh sơ đồ đi kèm câu hỏi."""
         ids = self._inputs(system, user, prefix, image=image)
-        logits = self.model(**ids).logits[0, -1].float()
+        logits = self.model(**ids, logits_to_keep=1, use_cache=False).logits[0, -1].float()   # chỉ tính vị trí cuối: đỡ ~1,5–3 GB VRAM
         logp = torch.log_softmax(logits, -1)
         out = {}
         for lab in labels:
@@ -107,7 +114,7 @@ class LLM:
             ids = self.proc(text=texts, images=imgs or None, return_tensors="pt", padding=True).to(self.model.device)
         else:
             ids = self.tok(texts, return_tensors="pt", padding=True).to(self.model.device)
-        logp = torch.log_softmax(self.model(**ids).logits[:, -1].float(), -1)
+        logp = torch.log_softmax(self.model(**ids, logits_to_keep=1, use_cache=False).logits[:, -1].float(), -1)
         res = []
         for row in logp:
             out = {}

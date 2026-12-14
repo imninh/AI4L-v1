@@ -602,12 +602,25 @@ class Answerer:
             probs = {k: (probs[k] + back[k]) / 2 for k in keys}
         return [max(probs, key=probs.get)], probs
 
+    def _opt_ctx(self, q, ctx, v, n=3):
+        """Ngữ cảnh RIÊNG cho một phương án: thêm tối đa n đoạn tìm theo (câu hỏi + phương án) chưa có trong ngữ cảnh chung.
+        Câu so sánh 2 phương pháp ("CSMA/CA và CSMA/CD...") có phương án nằm ở mục khác hẳn đoạn tìm được cho cả câu."""
+        # tìm theo CHÍNH NỘI DUNG phương án (kèm câu hỏi thì truy vấn bị kéo về chủ đề chung của câu)
+        extra = [c for c in self.r.search(v, k=4) if c["text"][:200] not in ctx][:n]
+        return ctx + ("\n\n" + format_context(extra) if extra else "")
+
     def _lp_multi(self, q, ctx):
         users = {}
+        # ngữ cảnh riêng từng phương án: chỉ cho câu SO SÁNH hai phương pháp (phương án rải ở hai mục khác nhau).
+        # A/B bật cho mọi câu chọn nhiều: tụt 6/73 câu -> không bật đại trà.
+        use_oc = self.opts.get("opt_ctx")
+        if use_oc is None:
+            use_oc = re.match(r"\s*(?:câu\s*\d+\s*[.:)]\s*)?so sánh\b", q["question"], re.I) is not None
         for k, v in q["options"].items():
+            octx = self._opt_ctx(q, ctx, v) if use_oc else ctx
             allopts = ("Các phương án của câu hỏi: " + "; ".join(f"{a}. {b}" for a, b in q["options"].items()) + "\n"
                        if self.opts.get("multi_ctx") else "")
-            users[k] = (f"TÀI LIỆU:\n{ctx}\n\nCâu hỏi gốc (có thể có nhiều đáp án đúng): {q['question']}\n"
+            users[k] = (f"TÀI LIỆU:\n{octx}\n\nCâu hỏi gốc (có thể có nhiều đáp án đúng): {q['question']}\n"
                         f"{allopts}Xét riêng phương án {k}: \"{v}\"\n"
                         + (STRICT_RULE if self.opts.get("multi_strict") else "")
                         + "Phương án này có phải là một đáp án đúng của câu hỏi không? Trả lời A nếu ĐÚNG, B nếu SAI.")
@@ -683,6 +696,12 @@ class Answerer:
             o3, r3 = self._run_code(o3)
             if not r3.startswith(("lỗi", "(không")):
                 out, result = o3, r3
+        if result.startswith("(không") and self.opts.get("nocode_lp"):
+            # Vẫn không viết được code sau khi thử lại -> thường là câu TRA CỨU bị nhận nhầm là câu tính
+            # (vd "tốc độ tối đa của CAN ở 40 m", "khung tối thiểu 802.3 là bao nhiêu byte"): chấm xác suất
+            # trên đoạn sách như câu chọn 1, thay vì dựa vào "lời giải" không có code.
+            letters, probs = self._lp_choice(q, ctx)
+            return letters, probs, out, result + " -> chấm xác suất trên đoạn sách"
         if not result.startswith("(không") and not match_option(result, q["options"]) and self._left() > 12:
             # TỰ SỬA: kết quả không khớp phương án nào (hay gặp: nhân thêm đơn vị vào hàm đã trả GIÂY, tự chế công thức
             # thay vì gọi hàm có sẵn) -> cho mô hình xem lại MỘT lần, kèm kết quả và các phương án
@@ -754,6 +773,19 @@ class Answerer:
         self.fig_info = {}
         self.vote_info = None
         self.rule_notes = None
+        if q["type"] in ("single", "multi") and "Bảng" in q["question"]:
+            # TRA BẢNG ĐÁNH DẤU (X / trống) theo "Bảng x.y": đọc thẳng bảng trong kho và lọc bằng code
+            from table_solve import table_solve
+            t1 = time.time()
+            try:
+                tr = table_solve(q)
+            except Exception as e:  # noqa: BLE001
+                print("[table] lỗi:", e, flush=True); tr = None
+            if tr:
+                hits, why = tr
+                return sorted(hits), {"chunks": [], "probs": {k: (1.0 if k in hits else 0.0) for k in q["options"]},
+                                      "cot": "tra bảng tất định: " + why, "code_result": why[:200], "fast_path": True,
+                                      "seconds": round(time.time() - t1, 3)}
         if q["type"] == "single":
             # ĐƯỜNG NHANH TẤT ĐỊNH (vài ms, không qua mô hình), chỉ nhận khi chắc chắn:
             #  - dạng sóng NRZ/Manchester/AMI: đọc nét sóng bằng xử lý ảnh, so khuôn từng phương án
@@ -799,8 +831,13 @@ class Answerer:
                 msg = str(e).lower()
                 if not isinstance(e, torch.OutOfMemoryError) and "memory" not in msg and "cublas" not in msg:
                     raise
+                import traceback
+                fr = [f"{f.name}:{f.lineno}" for f in traceback.extract_tb(e.__traceback__) if "site-packages" not in f.filename]
+                print(f"[answer] tràn VRAM với k={k} (ảnh={self.image is not None}, "
+                      f"{torch.cuda.max_memory_allocated() / 2**30:.1f} GB đỉnh) tại {' > '.join(fr[-4:])} | "
+                      f"{q['question'][:60]!r}", flush=True)
                 torch.cuda.empty_cache()
-                print(f"[answer] tràn VRAM với k={k}, thử lại với ít tài liệu hơn", flush=True)
+                torch.cuda.reset_peak_memory_stats()
             finally:
                 torch.cuda.empty_cache()
         raise RuntimeError("Không đủ VRAM để trả lời câu này")

@@ -19,6 +19,9 @@ def fold(s):
 FUTURE = re.compile(r"tuong lai|se ho tro|se duoc|du kien|chua duoc|dang duoc phat trien|se co")
 
 
+CONTRAST = re.compile(r"\s*(?:ben canh do|ben canh nhung)\b")
+
+
 PRESENT = re.compile(r"hien tai|hien nay|da duoc|hien dang")   # "trong hiện tại và tương lai" -> KHÔNG chỉ tương lai
 
 
@@ -68,6 +71,30 @@ def adjust(q, ctx, probs, thr):
                     probs[k] = 1.0 if k in named else 0.0
                 notes.append(f"liệt kê '{key}': {sorted(named)}")
                 return probs, notes
+
+    # 3) "bên cạnh đó" tách nhóm: phương án CHỈ được nhắc trong câu mở đầu bằng "Bên cạnh đó ...", còn câu ngay trước
+    #    chứa cụm then chốt của đề + phương án khác được chọn ("... dựa trên nền Ethernet, ví dụ IE, Ethernet/IP.
+    #    Bên cạnh đó phải kể đến PROFIBUS-FMS, ControlNet và Modbus Plus") -> phương án thuộc nhóm KHÁC.
+    qw = [w for w in re.findall(r"[a-z0-9/]+", fold(q["question"])) if len(w) >= 2]
+    opt_f = " ".join(fold(v) for v in q["options"].values())
+    bigrams = {f"{a} {b}" for a, b in zip(qw, qw[1:]) if f"{a} {b}" not in opt_f}
+    chosen = {k for k in q["options"] if probs.get(k, 0) >= thr}
+    for k, ts in opt_terms.items():
+        if k not in chosen:
+            continue
+        idx = [j for j, s in enumerate(sf) for t in ts if _mentions([s], t)]
+        if not idx or not all(CONTRAST.match(sf[j]) for j in idx):
+            continue
+        good = True
+        for j in idx:
+            window = " ".join(sf[max(0, j - 3):j])
+            others = [o for o in chosen - {k} if any(_mentions([window], t) for t in opt_terms[o])]
+            keyhit = [b for b in bigrams if b in window and b not in sf[j]]
+            if not others or not keyhit:
+                good = False
+        if good:
+            probs[k] = min(probs[k], 0.05)
+            notes.append(f"{k}: chỉ nhắc sau 'bên cạnh đó' (nhóm khác)")
 
     # 1) tương lai
     for k, ts in opt_terms.items():

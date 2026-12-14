@@ -59,6 +59,7 @@ rag/
 │   ├── direct.py           # giải tất định: parity, LRC, dạng sóng đã chép
 │   ├── wavecv.py           # đọc dạng sóng trực tiếp từ ảnh (numpy)
 │   ├── multi_rules.py      # luật bẫy cho câu chọn nhiều
+│   ├── table_solve.py      # tra bảng đánh dấu X theo "Bảng x.y" bằng code
 │   ├── imgprep.py          # cắt vùng slide trong ảnh chụp màn hình
 │   ├── build_book_corpus.py, build_corpus.py   # dựng kho tri thức từ sách đã OCR
 │   ├── parse_questions.py  # đọc đề .docx
@@ -107,15 +108,15 @@ Bộ "đề mới chưa thấy" là 70 câu soạn từ sách **sau khi** đã c
 
 | Bộ thử | Số câu | Đúng | Trung bình / câu |
 |---|---|---|---|
-| Câu chữ tổng hợp (chọn 1 · chọn nhiều · đúng-sai · tính toán) | 220 | **99,5 %** | 4,3 s |
-| Câu tính toán | 40 | **97,5 %** | 10,5 s |
-| Đề mới chưa thấy | 70 | **97,1 %** | 4,7 s |
+| Câu chữ tổng hợp (chọn 1 · chọn nhiều · đúng-sai · tính toán) | 220 | **100 %** | 4,4 s |
+| Câu tính toán | 40 | **100 %** | 9,7 s |
+| Đề mới chưa thấy | 70 | **100 %** | 4,7 s |
 | Ảnh chụp Meet | 28 | **28/28** | 15 s |
 | Ảnh sơ đồ / dạng sóng | 16 | **16/16** | 6–18 s |
 
-Theo dạng trên bộ 220 câu: chọn 1 **100 %** · đúng-sai **100 %** · tính toán **100 %** · chọn nhiều **98,1 %**.
+Câu chậm nhất: ~56 s (ảnh), ~34 s (chữ) — dưới giới hạn 90 s.
 
-Điểm yếu còn lại: câu chọn nhiều có phương án "na ná đúng" (đôi khi chọn thừa), một số câu tra bảng nhiều cột.
+Các dạng khó đã xử lý riêng: tra bảng đánh dấu X bằng code (`table_solve.py`), câu chọn nhiều có bẫy "bên cạnh đó" / thì tương lai / liệt kê (`multi_rules.py`), câu "So sánh A và B" tìm ngữ cảnh riêng cho từng phương án, câu không ghi nhãn nhưng hỏi "những nhận định nào" tự nhận là chọn nhiều.
 
 **Quy tắc khi sửa:** mọi thay đổi phải chạy lại toàn bộ bộ thử và so **từng câu** với lần trước
 (`python tools/compare_runs.py results/cu.json results/moi.json`) — không nhận thay đổi nào làm câu đang đúng thành sai.

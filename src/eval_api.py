@@ -25,7 +25,7 @@ def load_set(which):
     gold = load("sample_answers.json")
     for q in sample:
         q["answer"] = gold[q["id"]]["answer"]
-    sets = {"sample": sample, "dev": load("dev_extra.json"), "dev2": load("dev_extra2.json"), "book": load("dev_book.json"), "calc": load("dev_calc.json"), "holdout": load("dev_holdout.json")}
+    sets = {"sample": sample, "dev": load("dev_extra.json"), "dev2": load("dev_extra2.json"), "book": load("dev_book.json"), "calc": load("dev_calc.json"), "holdout": load("dev_holdout.json"), "user": load("dev_user.json"), "ext": load("dev_ext.json")}
     if which == "all":
         return sets["sample"] + sets["dev"]
     if which == "full":

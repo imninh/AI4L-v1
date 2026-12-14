@@ -173,11 +173,30 @@ def parity1d(q):
     return (f"{p}{bits}" if first else f"{bits}{p}") + f" (p = {p})"
 
 
+def line_code_direct(q):
+    """Mã khối 4B5B / 8B10B: hỏi tốc độ dữ liệu HỮU ÍCH khi biết tần số nhịp / tốc độ đường truyền.
+    v_hữu_ích = f x n_bit_mỗi_nhịp x (bit dữ liệu / bit mã). Vd 125 MHz, 1 bit/nhịp, 4B5B -> 100 Mbit/s."""
+    text = q["question"]
+    low = text.lower()
+    code = re.search(r"\b(4)\s*B\s*/?\s*(5)\s*B\b|\b(8)\s*B\s*/?\s*(10)\s*B\b", text)
+    if not code or not re.search(r"hữu ích", low) or not re.search(r"tốc độ", low):
+        return None
+    d, c = (4, 5) if code.group(1) else (8, 10)
+    nums = re.findall(r"(\d+(?:[.,]\d+)?)\s*(MHz|Mbit/s|Mbps|MBd|Mbaud)", text, re.I)
+    vals = {float(n.replace(",", ".")) for n, _ in nums}
+    if len(vals) != 1:
+        return None
+    f = vals.pop()
+    per = re.search(r"mỗi nhịp\s+(?:truyền\s+)?(\d+)\s*bit", low)
+    n = int(per.group(1)) if per else 1
+    return f"{f * n * d / c:g} Mbit/s"
+
+
 def direct_solve(q):
     """Kết quả tất định (chuỗi) hoặc None."""
     if q.get("type") not in ("single", "tf", None):
         return None
     try:
-        return lrc_direct(q) or parity2d(q) or parity1d(q) or decode_waveform(q)
+        return lrc_direct(q) or parity2d(q) or parity1d(q) or line_code_direct(q) or decode_waveform(q)
     except Exception:  # noqa: BLE001 — dữ liệu chép lạ: để đường thường xử lý
         return None
