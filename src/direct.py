@@ -192,11 +192,38 @@ def line_code_direct(q):
     return f"{f * n * d / c:g} Mbit/s"
 
 
+def crc_direct(q):
+    """CRC như giáo trình: thêm (len(G)-1) bit 0 vào I, chia modulo-2 cho G. Chỉ khi đề cho RÕ I và G dạng dãy bit và hỏi
+    phần dư R hoặc dãy D gửi đi (không phải câu kiểm tra phía nhận / đa thức / octal)."""
+    text = q["question"]
+    if not re.search(r"\bCRC\b", text) or re.search(r"nhận được|bên nhận|phía nhận|octal|bát phân|kiểm tra lại", text, re.I):
+        return None
+    mi = re.search(r"\bI\s*=\s*([01]{3,})\b", text)
+    mg = re.search(r"\bG\s*=\s*([01]{3,})\b", text)
+    if not mi or not mg or mg.group(1)[0] != "1":
+        return None
+    info, gen = mi.group(1), mg.group(1)
+    n = len(gen) - 1
+    p = [int(b) for b in info] + [0] * n
+    for i in range(len(info)):
+        if p[i]:
+            for j, g in enumerate(gen):
+                p[i + j] ^= int(g)
+    r = "".join(map(str, p[-n:]))
+    asks_d = re.search(r"dãy (?:bit )?D\b|gửi đi|truyền đi|D\s*=\s*P\s*\+\s*R", text, re.I)
+    asks_r = re.search(r"phần dư|\bR\b|checksum", text, re.I)
+    if asks_d and not re.search(r"phần dư[^.?:]*(?:là|bằng)\s*(?:bao nhiêu|gì)?\s*[?:]?\s*$", text, re.I):
+        return info + r
+    if asks_r:
+        return r
+    return None
+
+
 def direct_solve(q):
     """Kết quả tất định (chuỗi) hoặc None."""
     if q.get("type") not in ("single", "tf", None):
         return None
     try:
-        return lrc_direct(q) or parity2d(q) or parity1d(q) or line_code_direct(q) or decode_waveform(q)
+        return lrc_direct(q) or crc_direct(q) or parity2d(q) or parity1d(q) or line_code_direct(q) or decode_waveform(q)
     except Exception:  # noqa: BLE001 — dữ liệu chép lạ: để đường thường xử lý
         return None

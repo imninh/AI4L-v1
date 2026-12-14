@@ -41,7 +41,7 @@ class LLM:
         # Trên GPU không có nhân flash-attention (vd RTX 50xx với torch cu128), attention kiểu GQA của transformers
         # rơi về nhân "math" dựng nguyên ma trận n x n: ~4,5 GB và ~4 s cho 3.900 token -> tràn VRAM 16 GB.
         # Nhân bản K/V (không dùng GQA) để PyTorch chọn nhân memory-efficient: ~0,3 GB, nhanh ~4 lần.
-        if os.environ.get("ATTN_NO_GQA", "0") == "1":
+        if os.environ.get("ATTN_NO_GQA", "1") == "1":
             import transformers.integrations.sdpa_attention as _sdpa
             _sdpa.use_gqa_in_sdpa = lambda *a, **k: False
             print("[llm] attention: tắt GQA trong SDPA -> dùng nhân memory-efficient", flush=True)

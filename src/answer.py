@@ -169,6 +169,10 @@ def frame_time(n_bytes, bits_per_char, rate):
 def can_frame_bits(n_data_bytes, extended=False):
     """Khung dữ liệu CAN (sách): SOF 1 + phân xử 12/32 + điều khiển 6 + 8n + CRC 15+1 + ACK 2 + EOF 7 = 44+8n (chuẩn), 64+8n (mở rộng). Chưa tính bit nhồi."""
     return (64 if extended else 44) + 8 * n_data_bytes
+def eth_frame_bytes(n_data_bytes, addr_bytes=6, preamble=False):
+    """Khung MAC 802.3 (sách, Hình 4.21): Địa chỉ đích + nguồn (6) + Độ dài/Kiểu 2 + Dữ liệu + PAD + FCS 4.
+    Dữ liệu < 46 byte thì PAD đệm cho đủ 46 -> khung tối thiểu 64 byte. preamble=True cộng thêm Mở đầu 7 + SFD 1."""
+    return 2 * addr_bytes + 2 + max(46, n_data_bytes) + 4 + (8 if preamble else 0)
 def interbus_frame_bits(n_data_bytes):
     """INTERBUS: loopback 2 + dữ liệu n + CRC 2 + CNTR 2 byte, mỗi byte +5 bit ở lớp 1 -> (6+n)*13 bit."""
     return (6 + n_data_bytes) * 13
@@ -251,7 +255,7 @@ KBIT = 1024   # sách: 1 kbit = 1024 bit (chỉ dùng cho LƯỢNG thông tin; t
 tools = dict(crc_remainder=crc_remainder, crc_frame=crc_frame, uart_frame=uart_frame, lrc=lrc, twos_complement=twos_complement, ones_complement=ones_complement,
              bit_stuff=bit_stuff, bit_unstuff=bit_unstuff, poly_bits=poly_bits, hamming_distance=hamming_distance, parity_bit=parity_bit, C_LIGHT=3e8,
              manchester_decode=manchester_decode, nrz_decode=nrz_decode, ami_decode=ami_decode, parity2d_error=parity2d_error,
-             frame_time=frame_time, can_frame_bits=can_frame_bits, interbus_frame_bits=interbus_frame_bits,
+             frame_time=frame_time, can_frame_bits=can_frame_bits, eth_frame_bytes=eth_frame_bytes, interbus_frame_bits=interbus_frame_bits,
              asi_cycle_time=asi_cycle_time, beb_max_wait=beb_max_wait, beb_collision_prob=beb_collision_prob,
              efficiency=efficiency, mtbf=mtbf, eth_opt_efficiency=eth_opt_efficiency, nyquist_rate=nyquist_rate,
              shannon_rate=shannon_rate, prop_time=prop_time, csma_cd_min_bits=csma_cd_min_bits,
@@ -293,6 +297,7 @@ def run_sandboxed(code, timeout=5):
 
 
 TOOL_HINTS = [
+    (r"^(?![\s\S]*byte PAD)[\s\S]*?(?:khung MAC|802\.3|Ethernet)[^?]*\d+\s*byte dữ liệu|\d+\s*byte dữ liệu[^?]*(?:khung MAC|802\.3|Ethernet)", "eth_frame_bytes(n_dữ_liệu) (tự đệm PAD đủ 46 byte; preamble=True nếu tính cả Mở đầu+SFD)"),
     (r"\bLRC\b", "lrc(danh_sach_byte)"),
     (r"đa thức (?:phát|sinh)|phần dư|checksum|\bCRC\b[^.]*\b[01]{4,}\b|\b[01]{4,}\b[^.]*\bCRC\b", "crc_remainder(I, G) (phần dư R) hoặc crc_frame(I, G) (dãy D = I nối R gửi đi)"),
     (r"\bUART\b.*(dãy bit|thứ tự|truyền đi)|(dãy bit|thứ tự).*\bUART\b", "uart_frame(byte, parity='even')"),
@@ -696,7 +701,7 @@ class Answerer:
             o3, r3 = self._run_code(o3)
             if not r3.startswith(("lỗi", "(không")):
                 out, result = o3, r3
-        if result.startswith("(không") and self.opts.get("nocode_lp"):
+        if result.startswith("(không") and self.opts.get("nocode_lp", True):
             # Vẫn không viết được code sau khi thử lại -> thường là câu TRA CỨU bị nhận nhầm là câu tính
             # (vd "tốc độ tối đa của CAN ở 40 m", "khung tối thiểu 802.3 là bao nhiêu byte"): chấm xác suất
             # trên đoạn sách như câu chọn 1, thay vì dựa vào "lời giải" không có code.
@@ -849,7 +854,12 @@ class Answerer:
         ctx = format_context(chunks)
         info = {"chunks": [c["id"] for c in chunks], "t_retrieve": round(time.time() - t0, 2)}
         calc = strategy == "auto" and q["type"] == "single" and is_calc(q)
-        if q["type"] == "single" and (self.fig_info or DECODE_RE.search(q["question"])):
+        if (calc and not DECODE_RE.search(q["question"]) and self.opts.get("digit_opts", True)
+                and sum(bool(re.search(r"\d", str(v))) for v in q["options"].values()) <= 1):
+            # Tối đa 1 phương án có chữ số -> đáp án không phải là một con số: câu TRA CỨU có nhiều số trong đề
+            # (vd "DIN 19 244 ... 7 bit phần dư R, bit còn lại là gì") -> chấm xác suất trên sách, không viết code.
+            calc = False
+        if q["type"] == "single" and (self.fig_info or DECODE_RE.search(q["question"]) or re.search(r"\bCRC\b", q["question"])):
             # GIẢI TẤT ĐỊNH: dạng sóng / khối parity đã chép thành chữ -> code tự chuyển mức thành bit, không qua mô hình
             from direct import direct_solve
             res = direct_solve(q)

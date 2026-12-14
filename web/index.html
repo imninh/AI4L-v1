@@ -277,7 +277,19 @@ function appKey() {
     if (image) fd.append('image', image); else fd.append('text', q.value);
     go.disabled = true; go.classList.add('busy');
     out.innerHTML = '<div class="empty"><div class="big">…</div><p>' + (image ? 'Đang đọc ảnh và tìm trong giáo trình…' : 'Đang tìm trong giáo trình và suy luận…') + '</p></div>';
-    fetch('api/solve', { method: 'POST', body: fd, headers: { 'X-App-Key': appKey() } }).then(function (r) { return r.json(); }).then(function (d) {
+    // Mạng/tunnel chập chờn: Cloudflare trả về trang lỗi HTML (502/530/524) thay vì JSON -> tự gửi lại tối đa 2 lần.
+    function post(attempt) {
+      return fetch('api/solve', { method: 'POST', body: fd, headers: { 'X-App-Key': appKey() } }).then(function (r) {
+        var isJson = (r.headers.get('content-type') || '').indexOf('json') >= 0;
+        if (isJson) return r.json();
+        throw new Error('HTTP ' + r.status);
+      }).catch(function (e) {
+        if (attempt >= 2) throw e;
+        out.innerHTML = '<div class="empty"><div class="big">…</div><p>Mạng chập chờn, đang gửi lại (lần ' + (attempt + 2) + ')…</p></div>';
+        return new Promise(function (ok) { setTimeout(ok, 1500); }).then(function () { return post(attempt + 1); });
+      });
+    }
+    post(0).then(function (d) {
       if (d.error) { out.innerHTML = '<div class="err">' + esc(d.error) + '</div>' + (d.question_text ? '<div class="ocr-note"><b>Văn bản đọc được:</b><br>' + esc(d.question_text).replace(/\n/g, '<br>') + '</div>' : ''); return; }
       stopTimer(); render(d);
       if (image) { q.value = d.question_text; clearImage(); }  // OCR xong: đưa chữ vào ô để sửa nếu cần
