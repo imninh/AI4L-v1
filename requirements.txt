@@ -1,0 +1,14 @@
+--extra-index-url https://download.pytorch.org/whl/cu128
+torch==2.11.0
+torchvision
+transformers==5.27.1
+accelerate==1.16.0
+sentence-transformers==6.3.0
+huggingface_hub==2.7.0
+numpy
+pymupdf
+python-docx
+fastapi
+uvicorn[standard]
+python-multipart
+pillow

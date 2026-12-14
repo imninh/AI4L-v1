@@ -1,0 +1,22 @@
+# Bí mật / link nội bộ — KHÔNG BAO GIỜ commit
+.app_key
+LINK_TEST.txt
+.env
+*.key
+
+# Môi trường + trọng số mô hình (tải lại bằng download_models.py)
+.venv/
+models/
+
+# Kết quả chạy thử, log
+results/
+logs/
+*.log
+
+# Dữ liệu: sách BTC đã OCR, kho tri thức, chỉ mục, bộ đề tự soạn, ảnh thử
+# -> chỉ có trong máy và trong Docker image, không đưa lên GitHub
+data/
+
+__pycache__/
+**/__pycache__/
+*.pyc

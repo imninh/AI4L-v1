@@ -1,0 +1,17 @@
+# File gửi BTC. BTC chỉ chạy:  docker-compose up -d
+# Đổi <tendoi> thành tên tài khoản Docker Hub, và cổng bên trái thành cổng BTC cấp.
+services:
+  ai4i-rag:
+    image: <tendoi>/ai4i-rag:v1
+    container_name: ai4i-rag
+    ports:
+      - "8000:8000"          # "<cổng BTC cấp>:8000"
+    restart: unless-stopped
+    shm_size: "2gb"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
