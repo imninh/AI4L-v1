@@ -297,7 +297,7 @@ def run_sandboxed(code, timeout=5):
 
 
 TOOL_HINTS = [
-    (r"^(?![\s\S]*byte PAD)[\s\S]*?(?:khung MAC|802\.3|Ethernet)[^?]*\d+\s*byte dữ liệu|\d+\s*byte dữ liệu[^?]*(?:khung MAC|802\.3|Ethernet)", "eth_frame_bytes(n_dữ_liệu) (tự đệm PAD đủ 46 byte; preamble=True nếu tính cả Mở đầu+SFD)"),
+    (r"^(?![\s\S]*byte PAD)[\s\S]*?(?:khung MAC|802\.3|Ethernet)[^?]*\d+\s*byte dữ liệu|\d+\s*byte dữ liệu[^?]*(?:khung MAC|802\.3|Ethernet)", "eth_frame_bytes(n_data) = số byte từ Địa chỉ đích tới hết FCS, tự đệm PAD đủ 46 byte (preamble=True nếu tính cả Mở đầu+SFD)"),
     (r"\bLRC\b", "lrc(danh_sach_byte)"),
     (r"đa thức (?:phát|sinh)|phần dư|checksum|\bCRC\b[^.]*\b[01]{4,}\b|\b[01]{4,}\b[^.]*\bCRC\b", "crc_remainder(I, G) (phần dư R) hoặc crc_frame(I, G) (dãy D = I nối R gửi đi)"),
     (r"\bUART\b.*(dãy bit|thứ tự|truyền đi)|(dãy bit|thứ tự).*\bUART\b", "uart_frame(byte, parity='even')"),
@@ -701,6 +701,12 @@ class Answerer:
             o3, r3 = self._run_code(o3)
             if not r3.startswith(("lỗi", "(không")):
                 out, result = o3, r3
+        if result.startswith("(không") and self.opts.get("nocode_salvage", True):
+            # Không có code nhưng lời giải (chú thích) đã tính ra kết quả cuối "= 64 byte" -> khớp ĐÚNG 1 phương án thì lấy.
+            eqs = re.findall(r"=\s*(-?\d[\d.,]*\s*[^\s=,;()\n]*)", out)
+            hit = match_option(eqs[-1], q["options"]) if eqs else None
+            if hit:
+                return [hit], {k: (1.0 if k == hit else 0.0) for k in q["options"]}, out, f"{eqs[-1]} (từ lời giải, không có code)"
         if result.startswith("(không") and self.opts.get("nocode_lp", True):
             # Vẫn không viết được code sau khi thử lại -> thường là câu TRA CỨU bị nhận nhầm là câu tính
             # (vd "tốc độ tối đa của CAN ở 40 m", "khung tối thiểu 802.3 là bao nhiêu byte"): chấm xác suất
