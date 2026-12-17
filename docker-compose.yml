@@ -2,7 +2,7 @@
 # Đội Hibiscus_Conmobanggia. Giao diện + API: http://<máy BTC>:9016
 services:
   ai4i-rag:
-    image: imninh/ai4i-rag:v3
+    image: imninh/ai4i-rag:v4
     container_name: ai4i-rag
     ports:
       - "9016:8000"          # cổng BTC cấp 9016 -> cổng 8000 trong container

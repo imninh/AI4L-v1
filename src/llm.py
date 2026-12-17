@@ -108,6 +108,11 @@ class LLM:
         L = min(int(diff[0]) if len(diff) else n, n - 1)   # luôn chừa >= 1 token đuôi cho mỗi prompt
         if L < min_shared:
             return [self.letter_probs(system, u, prefix, labels) for u in users]
+        # Qwen3-VL nhớ độ lệch vị trí (rope_deltas) của ẢNH GẦN NHẤT và áp vào mọi lượt chạy tiếp có bộ nhớ đệm.
+        # Prompt ở đây chỉ có chữ -> phải xoá, nếu không sau một câu ảnh mọi câu chọn nhiều sẽ bị lệch vị trí (chọn cả 4).
+        for mod in self.model.modules():
+            if getattr(mod, "rope_deltas", None) is not None:
+                mod.rope_deltas = None
         cache = self.model(input_ids=seqs[0][:, :L], use_cache=True).past_key_values
         lab_ids = {lab: sorted({self.tok.encode(v, add_special_tokens=False)[0] for v in (lab, " " + lab)}) for lab in labels}
         res = []
