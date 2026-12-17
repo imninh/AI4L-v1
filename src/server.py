@@ -73,7 +73,7 @@ def solve_one(ans, q, opts_d, t0, timings, text, image=None):
     tq = time.time()
     letters, info = ans.answer(q, opts=opts_d, image=image)
     multi_hint = None
-    if q["type"] == "single" and not q.get("labeled"):
+    if q["type"] == "single" and not q.get("labeled") and time.time() - t0 < 70:   # sát 90 s thì bỏ bước kiểm tra phụ
         # không có nhãn dạng câu -> kiểm tra thêm: có >= 2 phương án rất chắc đúng không?
         from answer import format_context
         ctx = format_context([c for c in ans.r.chunks if c["id"] in set(info["chunks"])])

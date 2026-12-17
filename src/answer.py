@@ -633,6 +633,10 @@ class Answerer:
             # 4 phương án chấm trong MỘT lượt GPU (nhanh hơn ~2–3 lần, kết quả như chấm lần lượt)
             res = self.llm.letter_probs_batch(SYSTEM, list(users.values()), "Trả lời: ", ["A", "B"], image=self.image)
             probs = {k: r["A"] for k, r in zip(users, res)}
+        elif self.opts.get("shared_prefix", True):
+            # phần tài liệu + câu hỏi giống nhau giữa các phương án -> chạy một lần, mỗi phương án chỉ chạy phần đuôi
+            res = self.llm.letter_probs_shared(SYSTEM, list(users.values()), "Trả lời: ", ["A", "B"], image=self.image)
+            probs = {k: r["A"] for k, r in zip(users, res)}
         else:
             probs = {k: self.llm.letter_probs(SYSTEM, u, "Trả lời: ", ["A", "B"], image=self.image)["A"]
                      for k, u in users.items()}

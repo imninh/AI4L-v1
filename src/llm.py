@@ -94,6 +94,36 @@ class LLM:
         return {k: float(torch.exp(torch.tensor(v - m)).item() / z) for k, v in out.items()}
 
     @torch.inference_mode()
+    def letter_probs_shared(self, system, users, prefix, labels, image=None, min_shared=256):
+        """Như gọi letter_probs cho TỪNG prompt, nhưng phần đầu GIỐNG NHAU (tài liệu + câu hỏi, ~3.000 token) chỉ chạy
+        MỘT lần rồi giữ lại bộ nhớ đệm K/V; mỗi prompt chỉ chạy thêm phần đuôi riêng (~40 token).
+        Câu chọn nhiều: 4 lượt đầy đủ (~2,1 s) -> 1 lượt + 4 đuôi ngắn (~0,7 s). Cùng dãy token như cách cũ.
+        Có ảnh, hoặc phần chung quá ngắn (ngữ cảnh riêng từng phương án) -> quay về cách cũ."""
+        if image is not None or len(users) < 2:
+            return [self.letter_probs(system, u, prefix, labels, image=image) for u in users]
+        seqs = [self._inputs(system, u, prefix)["input_ids"] for u in users]
+        n = min(s.shape[1] for s in seqs)
+        same = torch.stack([s[0, :n] == seqs[0][0, :n] for s in seqs[1:]]).all(0)
+        diff = (~same).nonzero()
+        L = min(int(diff[0]) if len(diff) else n, n - 1)   # luôn chừa >= 1 token đuôi cho mỗi prompt
+        if L < min_shared:
+            return [self.letter_probs(system, u, prefix, labels) for u in users]
+        cache = self.model(input_ids=seqs[0][:, :L], use_cache=True).past_key_values
+        lab_ids = {lab: sorted({self.tok.encode(v, add_special_tokens=False)[0] for v in (lab, " " + lab)}) for lab in labels}
+        res = []
+        for s in seqs:
+            out = self.model(input_ids=s[:, L:], past_key_values=cache, use_cache=True)
+            logp = torch.log_softmax(out.logits[0, -1].float(), -1)
+            cache = out.past_key_values
+            cache.crop(L - s.shape[1])                     # (số âm = bỏ bấy nhiêu token cuối) bỏ phần đuôi vừa thêm, giữ nguyên phần chung cho prompt kế
+            sc = {lab: torch.logsumexp(logp[c], 0).item() for lab, c in lab_ids.items()}
+            m = max(sc.values())
+            z = sum(math.exp(v - m) for v in sc.values())
+            res.append({k: math.exp(v - m) / z for k, v in sc.items()})
+        del cache
+        return res
+
+    @torch.inference_mode()
     def letter_probs_batch(self, system, users, prefix, labels, image=None):
         """Như letter_probs nhưng cho NHIỀU prompt trong MỘT lượt chạy GPU (đệm trái).
         Dùng cho câu nhiều đáp án: 4 phương án -> 1 lượt thay vì 4 lượt."""
@@ -228,4 +258,6 @@ class LLM:
             f = min(3.0, 1400 / max(image.size))
             image = image.resize((round(image.width * f), round(image.height * f)), Image.LANCZOS)
         # 1500 token ≈ 10 câu hỏi: ảnh chụp nhiều câu không bị cắt cụt các câu cuối
-        return self.generate("Bạn là công cụ OCR chính xác.", OCR_PROMPT, max_new_tokens=1500, image=image).strip()
+        # trần thời gian đọc ảnh (bình thường 6–9 s/câu): cùng ngân sách trả lời 50 s vẫn dưới 90 s của luật thi
+        return self.generate("Bạn là công cụ OCR chính xác.", OCR_PROMPT, max_new_tokens=1500, image=image,
+                             max_time=float(os.environ.get("READ_MAX_TIME", 25))).strip()
