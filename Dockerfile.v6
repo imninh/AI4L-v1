@@ -1,0 +1,2 @@
+FROM imninh/ai4i-rag:v5
+COPY web/ /app/web/

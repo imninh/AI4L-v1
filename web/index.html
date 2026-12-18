@@ -67,6 +67,17 @@ kbd { font-family:var(--font-head); font-size:11px; font-weight:700; background:
 .spin { width:18px; height:18px; border:2.5px solid rgba(27,58,49,.25); border-top-color:var(--ink); border-radius:50%; animation:spin .8s linear infinite; display:none; }
 .busy .spin { display:block; }
 @keyframes spin { to { transform:rotate(360deg); } }
+/* ── THANH TIẾN TRÌNH ước lượng thời gian ra đáp án: tới vùng 80–90% thì bấm giành quyền */
+.eta { margin-top:16px; display:none; }
+.eta.on { display:block; }
+.eta-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; flex-wrap:wrap; font-size:13px; color:var(--ink-soft); }
+.eta-pct { font-family:var(--font-head); font-weight:800; font-size:30px; color:var(--ink); font-variant-numeric:tabular-nums; }
+.eta-bar { position:relative; height:22px; border-radius:var(--r-pill); background:rgba(27,58,49,.1); overflow:hidden; margin-top:6px; }
+.eta-zone { position:absolute; top:0; bottom:0; left:80%; width:10%; background:repeating-linear-gradient(45deg,rgba(232,115,90,.28) 0 6px,rgba(232,115,90,.12) 6px 12px); }
+.eta-fill { position:absolute; inset:0 auto 0 0; width:0; background:var(--ink); border-radius:var(--r-pill); }
+.eta.hot .eta-fill { background:var(--coral); }
+.eta.done .eta-fill { background:var(--lime-deep); }
+.eta-msg { margin-top:6px; font-weight:700; font-size:14px; min-height:20px; }
 
 /* TIMER */
 .timer { margin-left:auto; display:flex; align-items:center; gap:10px; }
@@ -180,6 +191,12 @@ details.more pre { white-space:pre-wrap; background:var(--ink); color:var(--crea
         <b id="tsec">90</b>
       </div>
     </div>
+
+    <div class="eta" id="eta" aria-live="polite">
+      <div class="eta-head"><span id="eta-kind">Ước lượng</span><span class="eta-pct" id="eta-pct">0%</span></div>
+      <div class="eta-bar"><div class="eta-fill" id="eta-fill"></div><div class="eta-zone" title="Vùng bấm giành quyền: 80–90%"></div></div>
+      <div class="eta-msg" id="eta-msg"></div>
+    </div>
   </section>
 
   <!-- ═════ KẾT QUẢ ═════ -->
@@ -271,6 +288,47 @@ function appKey() {
   $('#new').addEventListener('click', newQuestion);
   function newQuestion() { q.value = ''; clearImage(); resetTimer(); q.focus(); }
 
+  // ── THANH TIẾN TRÌNH: đoán dạng câu lúc gửi -> thời gian ước lượng E; thanh tới 90% đúng lúc E.
+  // E ban đầu lấy từ lượt đo trong container; sau mỗi câu tự chỉnh theo thời gian thật trên máy đang chạy (lưu trình duyệt).
+  var ETA0 = { tf: 0.9, single: 1.2, multi: 1.2, calc: 7, fig: 14, img: 10 };   // ~trung vị đo trong container v5 (RTX 5060 Ti)
+  var ETA_NAME = { tf: 'Đúng / Sai', single: 'Chọn 1', multi: 'Chọn nhiều', calc: 'Tính toán', fig: 'Câu nhắc hình trong sách', img: 'Câu ảnh' };
+  var etaLearn = {}; try { etaLearn = JSON.parse(localStorage.getItem('ai4i-eta') || '{}') || {}; } catch (e) { etaLearn = {}; }
+  var etaTimer = 0, etaT0 = 0, etaKind = 'single', etaE = 2;
+  function etaGuess(text, hasImg) {
+    if (hasImg) return 'img';
+    if (/hình\s+\d+\.\d+/i.test(text)) return 'fig';
+    if (qtype === 'tf' || /đúng\s*\/\s*sai/i.test(text)) return 'tf';
+    var opts = text.split('\n').filter(function (l) { return /^\s*[A-D][\.\)]/.test(l); });
+    if (opts.filter(function (l) { return /\d/.test(l.replace(/^\s*[A-D][\.\)]/, '')); }).length >= 2) return 'calc';
+    if (qtype === 'multi' || /nhiều\s+đáp\s+án|chọn\s+nhiều/i.test(text)) return 'multi';
+    return 'single';
+  }
+  function etaStart(text, hasImg) {
+    etaKind = etaGuess(text, hasImg); etaE = etaLearn[etaKind] || ETA0[etaKind]; etaT0 = performance.now();
+    var box = $('#eta'); box.className = 'eta on';
+    $('#eta-kind').textContent = ETA_NAME[etaKind] + ' · ước lượng ~' + etaE.toFixed(1).replace('.', ',') + ' s';
+    cancelAnimationFrame(etaTimer);
+    (function tick() {
+      var t = (performance.now() - etaT0) / 1000;
+      var p = t < etaE ? 90 * t / etaE : 90 + 9 * (1 - Math.exp(-(t - etaE) / etaE));
+      $('#eta-fill').style.width = p.toFixed(1) + '%'; $('#eta-pct').textContent = Math.floor(p) + '%';
+      box.classList.toggle('hot', p >= 80);
+      $('#eta-msg').textContent = p >= 90 ? 'Sắp có đáp án (' + t.toFixed(1).replace('.', ',') + ' s)' : p >= 80 ? 'Vùng bấm giành quyền!' : 'Đang xử lý… ' + t.toFixed(1).replace('.', ',') + ' s';
+      etaTimer = requestAnimationFrame(tick);
+    })();
+  }
+  function etaStop(ok) {
+    cancelAnimationFrame(etaTimer);
+    var t = (performance.now() - etaT0) / 1000, box = $('#eta');
+    if (!ok) { box.className = 'eta on'; $('#eta-msg').textContent = 'Lỗi, không có đáp án.'; return; }
+    box.className = 'eta on done'; $('#eta-fill').style.width = '100%'; $('#eta-pct').textContent = '100%';
+    $('#eta-msg').textContent = 'Có đáp án sau ' + t.toFixed(1).replace('.', ',') + ' s';
+    // tự học: trung bình trượt, 70% giá trị cũ + 30% lần mới, giới hạn trong 0,5–3 lần mốc ban đầu
+    var base = ETA0[etaKind], prev = etaLearn[etaKind] || base;
+    etaLearn[etaKind] = Math.min(base * 3, Math.max(base * 0.5, prev * 0.7 + t * 0.3));
+    try { localStorage.setItem('ai4i-eta', JSON.stringify(etaLearn)); } catch (e) {}
+  }
+
   // ── gọi API
   function solve() {
     if (go.disabled) return;
@@ -279,7 +337,7 @@ function appKey() {
     var fd = new FormData(); fd.append('type', qtype);
     if (image) fd.append('image', image); else fd.append('text', q.value);
     lastReq = { type: qtype, image: image || null, text: image ? '' : q.value };
-    go.disabled = true; go.classList.add('busy');
+    go.disabled = true; go.classList.add('busy'); etaStart(image ? '' : q.value, !!image);
     out.innerHTML = '<div class="empty"><div class="big">…</div><p>' + (image ? 'Đang đọc ảnh và tìm trong giáo trình…' : 'Đang tìm trong giáo trình và suy luận…') + '</p></div>';
     // Mạng/tunnel chập chờn: Cloudflare trả về trang lỗi HTML (502/530/524) thay vì JSON -> tự gửi lại tối đa 2 lần.
     function post(attempt) {
@@ -294,11 +352,12 @@ function appKey() {
       });
     }
     post(0).then(function (d) {
+      etaStop(!d.error);
       if (d.error) { out.innerHTML = '<div class="err">' + esc(d.error) + '</div>' + (d.question_text ? '<div class="ocr-note"><b>Văn bản đọc được:</b><br>' + esc(d.question_text).replace(/\n/g, '<br>') + '</div>' : ''); return; }
       stopTimer(); render(d);
       if (image) { q.value = d.question_text; clearImage(); }  // OCR xong: đưa chữ vào ô để sửa nếu cần
       (d.items && d.items.length ? d.items : [d]).slice().reverse().forEach(function (it) { history.unshift(it); }); renderHistory();
-    }).catch(function (e) { out.innerHTML = '<div class="err">Lỗi kết nối: ' + esc(e) + '</div>'; })
+    }).catch(function (e) { etaStop(false); out.innerHTML = '<div class="err">Lỗi kết nối: ' + esc(e) + '</div>'; })
       .finally(function () { go.disabled = false; go.classList.remove('busy'); });
   }
 
