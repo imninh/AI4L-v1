@@ -16,7 +16,7 @@ for name, g in gold.items():
     opts = json.dumps({**json.loads(a.opts), "_eval": True})
     body = (f'--{b}\r\nContent-Disposition: form-data; name="opts"\r\n\r\n{opts}\r\n'
             f'--{b}\r\nContent-Disposition: form-data; name="image"; filename="q.png"\r\nContent-Type: image/png\r\n\r\n').encode() + png + f"\r\n--{b}--\r\n".encode()
-    req = urllib.request.Request("http://127.0.0.1:8000/api/solve", body, {"Content-Type": f"multipart/form-data; boundary={b}", "X-App-Key": key})
+    req = urllib.request.Request(__import__("os").environ.get("EVAL_URL", "http://127.0.0.1:8000") + "/api/solve", body, {"Content-Type": f"multipart/form-data; boundary={b}", "X-App-Key": key})
     t0 = time.time()
     try:
         d = json.loads(urllib.request.urlopen(req, timeout=300).read())

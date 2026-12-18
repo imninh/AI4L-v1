@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Báo cáo v5: thời gian ra đáp án</title>
+<meta name="claude:search" content="Báo cáo kiểm thử một hệ thống trả lời trắc nghiệm: độ chính xác theo từng bộ câu hỏi so với bản trước, và thời gian ra đáp án theo dạng câu. Có đồng hồ thử chọn dạng câu rồi xem thanh tiến trình chạy tới mốc thường có đáp án. Giao diện nền kem, chữ xanh rêu, điểm nhấn xanh chanh.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;700;800&family=Mulish:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#faf8f2,#121a17);--card:light-dark(#fff,#1b2622);--ink:light-dark(#1b3a31,#e8efe9);--soft:light-dark(#5c6b62,#a6b5ab);
+  --line:light-dark(rgba(27,58,49,.12),rgba(232,239,233,.14));--lime:#cfe021;--lime2:light-dark(#9aad0f,#cfe021);
+  --mint:light-dark(#d3ecdb,#24412f);--coral:light-dark(#fbd7cd,#4a2a22);--coralink:light-dark(#b1442c,#f2a08b);--track:light-dark(#efece2,#26322d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Mulish,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3,.big{font-family:Poppins,-apple-system,"Segoe UI",sans-serif}
+.wrap{max-width:1000px;margin:0 auto;padding:0 18px}
+header{background:#1b3a31;color:#fbfcf5;padding:34px 0 30px}
+header h1{font-size:clamp(28px,5vw,44px);line-height:1.08;margin:6px 0 10px}
+header p{margin:0;color:#d5e0d8;max-width:680px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:22px}
+.kpi{background:rgba(255,255,255,.07);border-radius:16px;padding:14px 16px}
+.kpi b{display:block;font:800 30px/1.1 Poppins,sans-serif;color:var(--lime)}
+.kpi span{font-size:14px;color:#d5e0d8}
+section{padding:30px 0 6px}
+h2{font-size:24px;line-height:1.2;margin:0 0 6px}
+.sub{color:var(--soft);margin:0 0 18px;max-width:700px}
+.card{background:var(--card);border-radius:18px;padding:18px;border:1px solid var(--line)}
+.trow{display:grid;grid-template-columns:110px minmax(0,1fr);gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+.trow:last-child{border-bottom:0}
+.trow .nm b{display:block;font-family:Poppins,sans-serif}.trow .nm small{color:var(--soft)}
+.track{position:relative;height:30px;background:var(--track);border-radius:8px}
+.rng{position:absolute;top:5px;height:20px;border-radius:6px;background:var(--lime)}
+.mx{position:absolute;top:2px;width:3px;height:26px;background:var(--coralink);border-radius:2px}
+.nums{font-size:13.5px;color:var(--soft);margin-top:4px}.nums b{color:var(--ink)}
+.axis{display:flex;justify-content:space-between;font-size:12.5px;color:var(--soft);margin:6px 0 0 122px}
+.legend{font-size:13.5px;color:var(--soft);margin-top:10px}
+.legend i{display:inline-block;width:14px;height:10px;border-radius:3px;background:var(--lime);vertical-align:middle;margin-right:4px}
+.legend i.m{width:3px;height:14px;background:var(--coralink)}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.chips button{font:600 15px/1 Mulish,sans-serif;padding:12px 16px;min-height:44px;border-radius:999px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.sim .bar{position:relative;height:44px;background:var(--track);border-radius:12px;overflow:hidden;margin:14px 0 8px}
+.sim .fill{position:absolute;inset:0 auto 0 0;width:0;background:var(--lime)}
+.sim .mk{position:absolute;top:0;bottom:0;width:2px;background:var(--ink)}
+.sim .mk span{position:absolute;top:2px;left:5px;font-size:12px;font-weight:700;white-space:nowrap}
+.sim .clock{font:800 56px/1 Poppins,sans-serif;font-variant-numeric:tabular-nums}
+.sim .msg{min-height:26px;font-weight:700}
+.btn{font:700 16px/1 Poppins,sans-serif;padding:14px 22px;min-height:48px;border-radius:999px;border:0;background:var(--ink);color:var(--bg);cursor:pointer}
+.btn.alt{background:var(--lime);color:#1b3a31}
+button:focus-visible{outline:3px solid var(--lime2);outline-offset:2px}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid var(--line)}th{font-size:13px;color:var(--soft);font-weight:700}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+.ok{color:light-dark(#2f7a4b,#8fd6a8);font-weight:700}.bad{color:var(--coralink);font-weight:700}
+.note{background:var(--mint);border-radius:14px;padding:14px 16px;margin:14px 0}.note.warn{background:var(--coral)}
+.scroll{overflow-x:auto}
+footer{color:var(--soft);font-size:13.5px;padding:26px 0 40px}
+@media(max-width:600px){.trow{grid-template-columns:1fr}.axis{margin-left:0}table{font-size:13px}.sim .clock{font-size:46px}}
+@media(prefers-reduced-motion:reduce){.sim .fill{transition:none}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <div style="font-size:14px;color:var(--lime)">imninh/ai4i-rag:v5 · đo trong container, ảnh và chữ xen kẽ</div>
+  <h1 id="head">Đang tổng hợp…</h1>
+  <p id="lead"></p>
+  <div class="kpis" id="kpis"></div>
+</div></header>
+
+<main class="wrap">
+<section>
+  <h2>Bao lâu thì có đáp án?</h2>
+  <p class="sub">Tính từ lúc gửi câu hỏi tới lúc app hiện đáp án, đo trên máy ở nhà (RTX 5060 Ti). Máy chủ BTC (L40S) sinh chữ nhanh hơn, nên số thật lúc thi thường thấp hơn.</p>
+  <div class="card" id="times"></div>
+  <div class="axis" id="axis"></div>
+  <div class="legend"><i></i> từ trung vị tới mốc 95% câu &nbsp; <i class="m"></i> câu chậm nhất</div>
+</section>
+
+<section class="sim">
+  <h2>Đồng hồ thử: canh lúc bấm giành quyền</h2>
+  <p class="sub">Chọn dạng câu rồi bấm Bắt đầu cùng lúc với gửi câu hỏi. Thanh chạy tới mốc 95%: phần lớn câu có đáp án trước vạch "thường".</p>
+  <div class="chips" id="simchips" role="group" aria-label="Dạng câu"></div>
+  <div class="card">
+    <div class="clock" id="clock">0,0 s</div>
+    <div class="bar"><div class="fill" id="fill"></div><div id="marks"></div></div>
+    <div class="msg" id="msg" aria-live="polite">Chọn dạng câu rồi bấm Bắt đầu.</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px">
+      <button class="btn alt" id="go" type="button">Bắt đầu</button>
+      <button class="btn" id="stop" type="button">Dừng</button>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Độ chính xác từng bộ: v5 so với v4</h2>
+  <p class="sub">Cùng câu hỏi, cùng thứ tự chạy. Một câu từ đúng thành sai là một lần hồi quy.</p>
+  <div class="card scroll"><table>
+    <thead><tr><th>Bộ</th><th class="n">Số câu</th><th class="n">v4 đúng</th><th class="n">v5 đúng</th><th class="n">TB v4</th><th class="n">TB v5</th><th class="n">Chậm nhất v5</th></tr></thead>
+    <tbody id="sets"></tbody></table></div>
+  <div id="diff"></div>
+</section>
+
+<section>
+  <h2>10 câu chậm nhất</h2>
+  <div class="card scroll"><table>
+    <thead><tr><th>Bộ</th><th>Câu</th><th>Dạng</th><th class="n">Giây</th><th>Kết quả</th></tr></thead>
+    <tbody id="slow"></tbody></table></div>
+</section>
+<footer>Tạo lúc __TIME__ từ results/*_img5.json và *_img4.json · tools/report_v5.py</footer>
+</main>
+
+<script id="data" type="application/json">__DATA__</script>
+<script>
+{
+  const D = JSON.parse(document.getElementById('data').textContent);
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const f1 = x => x == null ? '—' : String(x).replace('.', ',');
+  const T = D.total, reg = D.regressions.length;
+  const done = D.sets.filter(s => s.done);
+
+  $('head').textContent = reg ? `v5 đúng ${T.ok5}/${T.n} câu, ${reg} câu tụt so với v4` : `v5 đúng ${T.ok5}/${T.n} câu, không câu nào tụt so với v4`;
+  $('lead').textContent = `v4 trên cùng các bộ: ${T.ok4}/${T.n}. Thay đổi duy nhất của v5: câu nhắc "Hình x.y" mà không kèm ảnh thì tự lấy trang sách chứa hình cho mô hình xem.` + (done.length < D.sets.length ? ` Mới xong ${done.length}/${D.sets.length} bộ.` : '');
+  const ty = k => D.types.find(t => t.key === k) || {};
+  $('kpis').innerHTML = [
+    [`${T.ok5}/${T.n}`, 'câu đúng ở v5'],
+    [String(reg), 'câu tụt so với v4'],
+    [f1(ty('single').p50) + ' s', 'trung vị câu chọn 1'],
+    [f1(ty('calc').p95) + ' s', '95% câu tính toán xong trước'],
+    [f1(ty('img').p95) + ' s', '95% câu ảnh xong trước']
+  ].map(([b, s]) => `<div class="kpi"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('');
+
+  const MAXS = Math.max(10, Math.ceil(Math.max(...D.types.map(t => t.max)) / 10) * 10);
+  const pc = x => (x / MAXS * 100).toFixed(2) + '%';
+  $('times').innerHTML = D.types.map(t => `
+    <div class="trow"><div class="nm"><b>${esc(t.name)}</b><small>${t.n} câu</small></div>
+      <div><div class="track" role="img" aria-label="${esc(t.name)}: trung vị ${f1(t.p50)} giây, 95% dưới ${f1(t.p95)} giây, chậm nhất ${f1(t.max)} giây">
+        <div class="rng" style="left:${pc(t.p50)};width:max(4px,calc(${pc(t.p95)} - ${pc(t.p50)}))"></div>
+        <div class="mx" style="left:${pc(t.max)}"></div></div>
+        <div class="nums">thường <b>${f1(t.p50)} s</b> · 90% dưới <b>${f1(t.p90)} s</b> · 95% dưới <b>${f1(t.p95)} s</b> · chậm nhất <b>${f1(t.max)} s</b></div></div></div>`).join('');
+  $('axis').innerHTML = [0, .25, .5, .75, 1].map(f => `<span>${Math.round(MAXS * f)} s</span>`).join('');
+
+  $('sets').innerHTML = D.sets.map(s => s.done ? `<tr><td><b>${esc(s.name)}</b></td><td class="n">${s.n}</td><td class="n">${s.ok4}</td>
+    <td class="n ${s.ok5 < s.ok4 ? 'bad' : s.ok5 === s.n ? 'ok' : ''}">${s.ok5}</td><td class="n">${f1(s.avg4)} s</td><td class="n">${f1(s.avg5)} s</td><td class="n">${f1(s.max5)} s</td></tr>`
+    : `<tr><td><b>${esc(s.name)}</b></td><td colspan="6">chưa chạy xong</td></tr>`).join('');
+  const li = r => `<li><b>${esc(r.set)} · ${esc(r.id)}</b>: v5 chọn ${esc((r.pred || []).join(', '))}, đáp án ${esc((r.gold || []).join(', '))}</li>`;
+  $('diff').innerHTML = (reg ? `<div class="note warn"><b>Câu tụt (v4 đúng, v5 sai)</b><ul>${D.regressions.map(li).join('')}</ul></div>`
+                             : `<div class="note"><b>Không có câu nào từ đúng thành sai.</b></div>`) +
+    (D.fixed.length ? `<div class="note"><b>Câu mới đúng (v4 sai, v5 đúng)</b><ul>${D.fixed.map(li).join('')}</ul></div>` : '');
+  $('slow').innerHTML = D.slowest.map(r => `<tr><td>${esc(r.set)}</td><td>${esc(r.id)}</td><td>${esc(r.type)}</td><td class="n">${f1(r.s)}</td>
+    <td>${(r.pred || []).join() === (r.gold || []).join() ? '<span class="ok">đúng</span>' : '<span class="bad">sai</span>'}</td></tr>`).join('');
+
+  // đồng hồ thử
+  let cur = D.types[1] || D.types[0], t0 = 0, raf = 0;
+  const drawChips = () => $('simchips').innerHTML = D.types.map(t =>
+    `<button type="button" data-k="${t.key}" aria-pressed="${t.key === cur.key}">${esc(t.name)}</button>`).join('');
+  const setup = () => {
+    const end = Math.max(cur.p95 * 1.15, 3);
+    $('marks').innerHTML = [[cur.p50, 'thường'], [cur.p95, '95%']].map(([x, l]) =>
+      `<div class="mk" style="left:${(x / end * 100).toFixed(1)}%"><span>${esc(l)} ${f1(x)} s</span></div>`).join('');
+    $('fill').style.width = '0'; $('clock').textContent = '0,0 s';
+    $('msg').textContent = `${cur.name}: thường có đáp án sau ${f1(cur.p50)} s, 95% câu xong trước ${f1(cur.p95)} s.`;
+    return end;
+  };
+  let END = setup(); drawChips();
+  const tick = () => {
+    const s = (performance.now() - t0) / 1000;
+    $('clock').textContent = s.toFixed(1).replace('.', ',') + ' s';
+    $('fill').style.width = Math.min(100, s / END * 100) + '%';
+    $('msg').textContent = s < cur.p50 ? 'Đang chờ đáp án…' : s < cur.p95 ? 'Phần lớn câu đã có đáp án: nhìn màn hình app.' : 'Quá mốc 95%: câu này chậm bất thường, cân nhắc tự trả lời.';
+    if (s < END) raf = requestAnimationFrame(tick);
+  };
+  $('simchips').addEventListener('click', e => {
+    const b = e.target.closest('button[data-k]'); if (!b) return;
+    cancelAnimationFrame(raf); cur = D.types.find(t => t.key === b.dataset.k); drawChips(); END = setup();
+  });
+  $('go').addEventListener('click', () => { cancelAnimationFrame(raf); END = setup(); t0 = performance.now(); raf = requestAnimationFrame(tick); });
+  $('stop').addEventListener('click', () => cancelAnimationFrame(raf));
+}
+</script>
+</body>
+</html>

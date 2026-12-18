@@ -1,0 +1,3 @@
+FROM imninh/ai4i-rag:v4
+COPY data/book.pdf /app/data/book.pdf
+COPY src/ /app/src/

@@ -471,6 +471,40 @@ def has_figure(q):
     return bool(FIG_RE.search(q["question"]))
 
 
+# CÂU NHẮC "Hình x.y" MÀ KHÔNG GỬI ẢNH (vòng loại 18/12): đề chỉ ghi vị trí hình trong sách BTC.
+# Tra trang chứa hình (data/fig_pages.json, dựng từ OCR) rồi cắt trang PDF đó làm ảnh đi kèm câu hỏi.
+_FIG_REF = re.compile(r"[Hh]ình\s+(\d+\.\d+)")
+_FIG_PAGES = None
+
+
+def book_figure_image(text):
+    global _FIG_PAGES
+    if os.environ.get("BOOK_FIG", "1") != "1":
+        return None
+    m = _FIG_REF.search(text or "")
+    if not m:
+        return None
+    try:
+        import json
+        from pathlib import Path
+        root = Path(__file__).resolve().parent.parent / "data"
+        if _FIG_PAGES is None:
+            _FIG_PAGES = json.loads((Path(__file__).resolve().parent / "fig_pages.json").read_text(encoding="utf-8"))
+        page = _FIG_PAGES.get(m.group(1))
+        if page is None:
+            return None
+        import fitz
+        from PIL import Image
+        with fitz.open(str(root / "book.pdf")) as doc:
+            pix = doc[int(page)].get_pixmap(dpi=110)
+            img = Image.frombytes("RGB", [pix.width, pix.height], pix.samples)
+        print(f"[bookfig] Hình {m.group(1)} -> trang {page}", flush=True)
+        return img
+    except Exception as e:  # noqa: BLE001
+        print("[bookfig] lỗi:", e, flush=True)
+        return None
+
+
 def _cells(line):
     return [c.strip() for c in line.strip().strip("|").split("|")]
 
@@ -784,6 +818,8 @@ class Answerer:
         self.opts = {**DEFAULT_OPTS, **(opts or {})}
         self.t_start = time.time()   # NGÂN SÁCH THỜI GIAN mỗi câu (luật: 90 s/câu, đã tính cả OCR ~6–9 s ở server)
         self.budget = float(os.environ.get("ANSWER_BUDGET", 50))
+        if image is None:
+            image = book_figure_image(q["question"])
         self.image = image if (image is not None and has_figure(q)) else None
         self.fig_info = {}
         self.vote_info = None
